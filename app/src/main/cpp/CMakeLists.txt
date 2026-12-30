@@ -41,7 +41,7 @@ target_include_directories(recon_fn PRIVATE
         "${SEEDLESS_CORE_DIR}/third_party/lua")
 target_link_libraries(recon_fn seedless_lua seedless_libarchive seedless_unarr seedless_lzma z)
 include("${SEEDLESS_CORE_DIR}/src/CMakeLists.txt")
-target_sources(recon_fn PRIVATE jni/core_multiplayer.c)
+target_sources(recon_fn PRIVATE jni/core_multiplayer.c jni/profile_dump.c)
 
 add_library(recon SHARED
         recon_android.c
@@ -61,14 +61,25 @@ target_compile_options(recon_fn PRIVATE
         $<$<NOT:$<CONFIG:Debug>>:-fno-stack-protector>
         -Werror=int-conversion -Werror=incompatible-pointer-types
         -Werror=pointer-sign -Werror=unused-variable -Werror=unused-function -Werror=unused-const-variable)
-target_link_libraries(recon_fn ${log-lib} dl m OpenSLES GLESv2)
+target_link_libraries(recon_fn ${log-lib} dl m OpenSLES EGL GLESv3 GLESv2)
 target_link_options(recon_fn PRIVATE -Wl,-Bsymbolic -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
 target_link_libraries(recon ${log-lib} dl recon_fn seedless_bridge EGL GLESv2 android)
 
+option(SEEDLESS_PGO_GENERATE "Build the core so that it records an optimization profile" OFF)
+if(SEEDLESS_PGO_GENERATE)
+    set(SEEDLESS_USE_PGO OFF CACHE BOOL "" FORCE)
+    target_compile_definitions(recon_fn PRIVATE SEEDLESS_PGO_GENERATE)
+    target_compile_options(recon_fn PRIVATE
+            "$<$<COMPILE_LANGUAGE:C>:-fprofile-generate;-mllvm;-static-func-full-module-prefix=false>")
+    target_link_options(recon_fn PRIVATE -fprofile-generate)
+endif()
+
 option(SEEDLESS_USE_PGO "Use the bundled native core profile in Android release builds" ON)
-set(seedless_profile "${SEEDLESS_CORE_DIR}/pgo/android-arm64-clang14.profdata")
+# A profile only fits the compiler that recorded it.
+string(REGEX MATCH "^[0-9]+" seedless_clang "${CMAKE_C_COMPILER_VERSION}")
+set(seedless_profile "${SEEDLESS_CORE_DIR}/pgo/android-arm64-clang${seedless_clang}.profdata")
 if(SEEDLESS_USE_PGO AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a" AND
-        CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_EQUAL "14.0.7" AND
+        CMAKE_C_COMPILER_ID STREQUAL "Clang" AND
         CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$" AND EXISTS "${seedless_profile}")
     file(SHA256 "${seedless_profile}" profile_hash)
     set(build_profile "${CMAKE_CURRENT_BINARY_DIR}/core-${profile_hash}.profdata")
@@ -76,4 +87,10 @@ if(SEEDLESS_USE_PGO AND CMAKE_ANDROID_ARCH_ABI STREQUAL "arm64-v8a" AND
     target_compile_options(recon_fn PRIVATE
             "$<$<COMPILE_LANGUAGE:C>:-fprofile-use=${build_profile};-mllvm;-static-func-full-module-prefix=false>")
     target_link_options(recon_fn PRIVATE "-fprofile-use=${build_profile}")
+    message(STATUS "Core profile: ${seedless_profile}")
+endif()
+
+set(SEEDLESS_TUNE "" CACHE STRING "CPU to schedule the core for, for example cortex-a73")
+if(SEEDLESS_TUNE)
+    target_compile_options(recon_fn PRIVATE "-mtune=${SEEDLESS_TUNE}")
 endif()

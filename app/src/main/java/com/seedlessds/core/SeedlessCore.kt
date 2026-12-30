@@ -149,5 +149,10 @@ object SeedlessCore {
     @JvmStatic external fun setInternalResolution(scale: Int, native: Boolean)
     @JvmStatic external fun pageScale(): Int
     @JvmStatic external fun setDynamicResolution(enabled: Boolean, floor: Int)
+    @JvmStatic external fun setGpu3d(enabled: Boolean)
+    @JvmStatic external fun setCatchUp(enabled: Boolean)
+    @JvmStatic external fun perfText(): String
+    @JvmStatic external fun perfRecent(): String
+    @JvmStatic external fun writeProfile(path: String): Boolean
     @JvmStatic external fun logRomEvent(event: String, name: String)
 }

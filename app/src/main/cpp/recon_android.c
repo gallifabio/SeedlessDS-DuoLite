@@ -10,9 +10,15 @@
 #define TAG "reconDS"
 
 void recon_set_scale(unsigned n, int native_scale);
+void recon_gl3d_enable(int on);
+int recon_perf_text(char *out, unsigned size);
+int recon_perf_recent(char *out, unsigned size);
+void recon_set_catch_up(int on);
+int recon_profile_write(const char *path);
 unsigned recon_page_scale(void);
 void recon_drs_set(unsigned enabled, unsigned floor);
 __attribute__((weak)) void recon_crash_log_fd(int fd);
+__attribute__((weak)) void recon_crash_line_fd(int fd);
 
 static int g_fd = -1;
 extern unsigned recon_present_flips;
@@ -42,6 +48,7 @@ Java_com_seedlessds_core_SeedlessCore_logFd(JNIEnv *env, jclass c, jint fd) {
     (void)env; (void)c;
     if (g_fd >= 0) close(g_fd);
     g_fd = fd >= 0 ? dup(fd) : -1;
+    if (recon_crash_line_fd) recon_crash_line_fd(g_fd);
 }
 
 JNIEXPORT void JNICALL
@@ -78,6 +85,45 @@ Java_com_seedlessds_core_SeedlessCore_setDynamicResolution(JNIEnv *env, jclass c
     (void)env; (void)c;
     recon_drs_set(enabled ? 1u : 0u, (unsigned)floor);
     log_linef("I", "dynamic 3D resolution %s (floor x%d)", enabled ? "on" : "off", (int)floor);
+}
+
+JNIEXPORT void JNICALL
+Java_com_seedlessds_core_SeedlessCore_setCatchUp(JNIEnv *env, jclass c, jboolean enabled) {
+    (void)env; (void)c;
+    recon_set_catch_up(enabled == JNI_TRUE);
+}
+
+JNIEXPORT void JNICALL
+Java_com_seedlessds_core_SeedlessCore_setGpu3d(JNIEnv *env, jclass c, jboolean enabled) {
+    (void)env; (void)c;
+    recon_gl3d_enable(enabled ? 1 : 0);
+    log_linef("I", "3D renderer: %s", enabled ? "GPU" : "software");
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_seedlessds_core_SeedlessCore_writeProfile(JNIEnv *env, jclass c, jstring path) {
+    (void)c;
+    const char *text = (*env)->GetStringUTFChars(env, path, NULL);
+    if (!text) return JNI_FALSE;
+    int ok = recon_profile_write(text);
+    (*env)->ReleaseStringUTFChars(env, path, text);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_seedlessds_core_SeedlessCore_perfText(JNIEnv *env, jclass c) {
+    (void)c;
+    char text[768];
+    recon_perf_text(text, sizeof text);
+    return (*env)->NewStringUTF(env, text);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_seedlessds_core_SeedlessCore_perfRecent(JNIEnv *env, jclass c) {
+    (void)c;
+    char text[384];
+    recon_perf_recent(text, sizeof text);
+    return (*env)->NewStringUTF(env, text);
 }
 
 JNIEXPORT void JNICALL

@@ -21,6 +21,7 @@ android {
         targetSdk = 36
         versionCode = 115
         versionName = "1.0.4"
+        project.findProperty("appSuffix")?.let { applicationIdSuffix = ".$it"; versionNameSuffix = "-$it" + (project.findProperty("testBuild")?.let { n -> "-t$n" } ?: "") }
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -30,6 +31,8 @@ android {
             cmake {
                 arguments += "-DSEEDLESS_CORE_DIR=$coreDir"
                 System.getenv("SEEDLESS_THIRD_PARTY_DIR")?.let { arguments += "-DSEEDLESS_THIRD_PARTY_DIR=$it" }
+                arguments += "-DSEEDLESS_PGO_GENERATE=${if (project.hasProperty("pgoGenerate")) "ON" else "OFF"}"
+                arguments += "-DSEEDLESS_TUNE=${project.findProperty("nativeTune") ?: ""}"
                 project.findProperty("nativePgo")?.let { arguments += "-DSEEDLESS_USE_PGO=$it" }
                 cppFlags += "-std=c++17"
             }

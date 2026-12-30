@@ -31,7 +31,7 @@
     <string name="achievements_this_game_isn_t_identified_in_retroachievements">"This game isn\'t identified in RetroAchievements."</string>
     <string name="achievements_unlocked">"  UNLOCKED"</string>
     <string name="achievements_welcome">"Welcome, %1$s!"</string>
-    <string name="app_name" translatable="false">"SeedlessDS"</string>
+    <string name="app_name" translatable="false">"SeedlessDS DuoLite"</string>
     <string name="birthday_month_day" translatable="false">"%1$s %2$d"</string>
     <string name="boot_nintendo_ds" translatable="false">"NINTENDO DS"</string>
     <string name="boot_nintendo_ds_2" translatable="false">"Nintendo DS"</string>
@@ -491,6 +491,8 @@
     <string name="settings_ds_firmware">"DS firmware"</string>
     <string name="settings_ds_system">"DS system"</string>
     <string name="settings_dualscreen_presets_config">"DualScreen Presets Config"</string>
+    <string name="settings_gpu_3d">"GPU 3D renderer (experimental)"</string>
+    <string name="settings_gpu_3d_summary">"Draws 3D on the graphics chip at 2x and above. Turn it off to compare with the software renderer."</string>
     <string name="settings_dynamic_3d_resolution">"Dynamic 3D resolution"</string>
     <string name="settings_enable_cheats">"Enable cheats"</string>
     <string name="settings_enable_lua_scripts">"Enable Lua scripts"</string>
@@ -520,6 +522,9 @@
     <string name="settings_framerate_stabilizer">"Framerate stabilizer"</string>
     <string name="settings_frames">"frames"</string>
     <string name="settings_frames_to_hold_back_the_built_in_screen_so_it_lines_up_with_a_tv_monitor_th">"Frames to hold back the built-in screen so it lines up with a TV/monitor that shows the external screen late. 0 = off. The built-in screen shows the frame from N frames ago, so both screens stay fluid. Try 1 and 2 while watching something that crosses both screens."</string>
+    <string name="settings_catch_up">"Catch up after slow frames"</string>
+    <string name="settings_catch_up_frameskip">"Only used while Frameskip is off."</string>
+    <string name="settings_catch_up_summary">"When a frame is late, leaves out one picture so the game and its sound keep full speed. Off: every picture is shown, but the game may slow down."</string>
     <string name="settings_frameskip">"Frameskip"</string>
     <string name="settings_frameskip_fast_forward_3d_render_fps">"Frameskip, fast-forward, 3D render, FPS"</string>
     <string name="settings_frameskip_value">"Frameskip value"</string>

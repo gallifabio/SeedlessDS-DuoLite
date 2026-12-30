@@ -423,6 +423,9 @@
     <string name="settings_framerate_stabilizer">"帧率稳定器"</string>
     <string name="settings_frames">"帧"</string>
     <string name="settings_frames_to_hold_back_the_built_in_screen_so_it_lines_up_with_a_tv_monitor_th">"让内置屏幕延迟指定帧数，以匹配显示较慢的外接电视或显示器。0 表示关闭。内置屏幕显示 N 帧前的画面，使两块屏幕都保持流畅。观察跨越双屏的画面时，可尝试设为 1 或 2。"</string>
+    <string name="settings_catch_up">"慢帧后追赶进度"</string>
+    <string name="settings_catch_up_frameskip">"仅在跳帧关闭时有效。"</string>
+    <string name="settings_catch_up_summary">"某一帧延迟时少显示一幅画面，使游戏和声音保持全速。关闭后会显示每一幅画面，但游戏可能变慢。"</string>
     <string name="settings_frameskip">"跳帧"</string>
     <string name="settings_frameskip_fast_forward_3d_render_fps">"跳帧、快进、3D 渲染、帧率"</string>
     <string name="settings_frameskip_value">"跳帧数值"</string>

@@ -8,10 +8,12 @@ data class DsSettings(
     val frameskipType: Int = 0,
     val frameskipValue: Int = 4,
     val frameskipSafe: Boolean = false,
+    val catchUp: Boolean = true,
     val ffwdSpeed: Int = 2,
     val internalRes: Int = 1,
     val hires3D: Boolean = true,
     val dynamicRes: Boolean = false,
+    val gpu3d: Boolean = false,
     val gl16bit: Boolean = false,
     val disableEdgeMarking: Boolean = false,
     val fixMainScreen: Boolean = false,
@@ -251,10 +253,12 @@ object SettingsRepo {
             frameskipType = p.getInt("_FrameskipType", d.frameskipType),
             frameskipValue = p.getInt("_FrameskipValue", d.frameskipValue),
             frameskipSafe = p.getBoolean("_FrameskipSafe", d.frameskipSafe),
+            catchUp = p.getBoolean("_CatchUp", d.catchUp),
             ffwdSpeed = p.getInt("_FfwdSpeed", d.ffwdSpeed),
             internalRes = p.getInt("_InternalRes", d.internalRes),
             hires3D = p.getBoolean("_Hires3D", d.hires3D),
             dynamicRes = p.getBoolean("_DynamicRes", d.dynamicRes),
+            gpu3d = p.getBoolean("_Gpu3d", d.gpu3d),
             showScale = p.getBoolean("_ShowScale", d.showScale),
             gl16bit = p.getBoolean("_GlUse16Bit", d.gl16bit),
             disableEdgeMarking = p.getBoolean("_DisableEdgeMarking", d.disableEdgeMarking),
@@ -372,10 +376,12 @@ object SettingsRepo {
             putInt("_FrameskipType", s.frameskipType)
             putInt("_FrameskipValue", s.frameskipValue)
             putBoolean("_FrameskipSafe", s.frameskipSafe)
+            putBoolean("_CatchUp", s.catchUp)
             putInt("_FfwdSpeed", s.ffwdSpeed)
             putInt("_InternalRes", s.internalRes)
             putBoolean("_Hires3D", s.hires3D)
             putBoolean("_DynamicRes", s.dynamicRes)
+            putBoolean("_Gpu3d", s.gpu3d)
             putBoolean("_ShowScale", s.showScale)
             putBoolean("_GlUse16Bit", s.gl16bit)
             putBoolean("_DisableEdgeMarking", s.disableEdgeMarking)
@@ -495,10 +501,12 @@ object SettingsRepo {
         di("_FrameskipType", s.frameskipType, b.frameskipType)
         di("_FrameskipValue", s.frameskipValue, b.frameskipValue)
         db("_FrameskipSafe", s.frameskipSafe, b.frameskipSafe)
+        db("_CatchUp", s.catchUp, b.catchUp)
         di("_FfwdSpeed", s.ffwdSpeed, b.ffwdSpeed)
         di("_InternalRes", s.internalRes, b.internalRes)
         db("_Hires3D", s.hires3D, b.hires3D)
         db("_DynamicRes", s.dynamicRes, b.dynamicRes)
+        db("_Gpu3d", s.gpu3d, b.gpu3d)
         db("_ShowScale", s.showScale, b.showScale)
         db("_GlUse16Bit", s.gl16bit, b.gl16bit)
         db("_DisableEdgeMarking", s.disableEdgeMarking, b.disableEdgeMarking)
@@ -626,7 +634,11 @@ object SettingsRepo {
 
     fun writeDynamicRes(s: DsSettings) {
         if (!com.seedlessds.app.Recon.available) return
-        try { SeedlessCore.setDynamicResolution(s.dynamicRes && s.hires3D, 2) } catch (e: UnsatisfiedLinkError) { }
+        try {
+            SeedlessCore.setDynamicResolution(s.dynamicRes && s.hires3D, 2)
+            SeedlessCore.setGpu3d(s.gpu3d)
+            SeedlessCore.setCatchUp(s.catchUp)
+        } catch (e: UnsatisfiedLinkError) { }
     }
 
     fun scaleNeedsRestart(): Boolean =

@@ -82,12 +82,12 @@ object AppLog {
         }
     }
 
-    private fun findChild(ctx: Context, root: android.net.Uri): Pair<android.net.Uri, Long>? {
+    internal fun findChild(ctx: Context, root: android.net.Uri, name: String = FILE): Pair<android.net.Uri, Long>? {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(root, DocumentsContract.getTreeDocumentId(root))
         val cols = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_SIZE)
         ctx.contentResolver.query(children, cols, null, null, null)?.use { c ->
             while (c.moveToNext()) {
-                if (c.getString(1) == FILE) return Pair(DocumentsContract.buildDocumentUriUsingTree(root, c.getString(0)), c.getLong(2))
+                if (c.getString(1) == name) return Pair(DocumentsContract.buildDocumentUriUsingTree(root, c.getString(0)), c.getLong(2))
             }
         }
         return null

@@ -422,6 +422,9 @@ fun SettingsScreen(
         s.frameskipValue, 0, 9, "") { set(s.copy(frameskipValue = it)) }
     SwitchRow(uiContext.getString(R.string.settings_safe_frameskip), uiContext.getString(R.string.settings_avoids_skipping_frames_that_would_cause),
         s.frameskipSafe) { set(s.copy(frameskipSafe = it)) }
+    SwitchRow(uiContext.getString(R.string.settings_catch_up),
+        uiContext.getString(if (s.frameskipType != 0) R.string.settings_catch_up_frameskip else R.string.settings_catch_up_summary),
+        s.catchUp, enabled = s.frameskipType == 0) { set(s.copy(catchUp = it)) }
     DropdownRow(uiContext.getString(R.string.settings_max_fast_forward_speed), uiContext.getString(R.string.settings_speed_cap_when_speeding_up_the_game),
         options.ffwdSpeed, options.ffwdOrder.indexOf(s.ffwdSpeed).coerceAtLeast(0)) { pos -> set(s.copy(ffwdSpeed = options.ffwdOrder.getOrElse(pos) { 2 })) }
     SwitchRow(uiContext.getString(R.string.settings_fast_forward_as_toggle), uiContext.getString(R.string.settings_turns_on_off_with_a_tap_instead_of_holding),
@@ -436,6 +439,8 @@ fun SettingsScreen(
         val idx = options.irOrder.getOrElse(pos) { 1 }
         set(s.copy(internalRes = idx, hires3D = idx > 0))
     }
+    SwitchRow(uiContext.getString(R.string.settings_gpu_3d), uiContext.getString(R.string.settings_gpu_3d_summary),
+        s.gpu3d) { set(s.copy(gpu3d = it)) }
     SwitchRow(uiContext.getString(R.string.settings_dynamic_3d_resolution),
         if (s.frameskipType != 0) uiContext.getString(R.string.settings_off_while_frameskip_is_on_the_two_never_run_together) else uiContext.getString(R.string.settings_drops_the_3d_resolution_one_step_when_the_game_falls_behind_and_raises_it_b),
         s.dynamicRes, enabled = s.frameskipType == 0) { set(s.withDynamicRes(it)) }

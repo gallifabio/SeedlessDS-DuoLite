@@ -1123,6 +1123,10 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
                     period < 41_700_000L -> pacing2++
                     else -> pacing3++
                 }
+                if (period >= 41_700_000L && !com.seedlessds.app.control.RuntimeControl.lifecyclePaused && pacingHitches++ < 8)
+                    com.seedlessds.app.AppLog.i("hitch", "%.1f ms: wait=%.1f draw=%.1f swap=%.1f | last frames total/cpu/3d/2d/3d-wait %s".format(
+                        period / 1e6, (tUpload - tWait) / 1e6, (tEnd - tUpload) / 1e6, (tWait - probePrev) / 1e6,
+                        runCatching { SeedlessCore.perfRecent() }.getOrDefault("unavailable")))
             }
             probePrev = tEnd
             if (pacingFlips0 < 0) pacingFlips0 = runCatching { SeedlessCore.presentFlips() }.getOrDefault(0)
@@ -1139,8 +1143,11 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
                         probeSwap / 1e6 / probeN,
                         srcDims().first, srcDims().second,
                         topPxW, topPxH))
+                com.seedlessds.app.AppLog.i("perf", runCatching { SeedlessCore.perfText() }.getOrDefault("unavailable") +
+                    if (android.os.Build.VERSION.SDK_INT >= 29) " heat=" + runCatching {
+                        (context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus }.getOrDefault(-1) else "")
                 probeN = 0; probeWait = 0; probeDraw = 0; probeSwap = 0
-                pacing1 = 0; pacing2 = 0; pacing3 = 0; pacingMax = 0L; pacingFlips0 = flips
+                pacing1 = 0; pacing2 = 0; pacing3 = 0; pacingMax = 0L; pacingFlips0 = flips; pacingHitches = 0
             }
             return if (internalOutput != null) RenderUpdate.QUEUED else RenderUpdate.FRAME
         }
@@ -1156,6 +1163,7 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
         private var probeSwap = 0L
         private var probePrev = 0L
         private var pacing1 = 0; private var pacing2 = 0; private var pacing3 = 0
+        private var pacingHitches = 0
         private var pacingMax = 0L; private var pacingFlips0 = -1
 
         fun afterSwap() {

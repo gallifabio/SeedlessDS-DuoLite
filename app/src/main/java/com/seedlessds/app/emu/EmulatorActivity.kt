@@ -91,6 +91,8 @@ open class EmulatorActivity : ComponentActivity() {
         val menuPaused = menuOpen && !MultiplayerSession.active
         val session = phantom
         val pause = menuPaused || (!appForeground && session?.running != true) || bootHold
+        if (RuntimeControl.lifecyclePaused != pause)
+            com.seedlessds.app.AppLog.i(TAG, if (pause) "game paused: menu=$menuOpen foreground=$appForeground starting=$bootHold" else "game resumed")
         RuntimeControl.lifecyclePaused = pause
         try { SeedlessCore.pause(if (pause) 1 else 0) } catch (_: Throwable) {}
         if (session != null) return
@@ -233,7 +235,7 @@ open class EmulatorActivity : ComponentActivity() {
         SettingsRepo.activateFor(this, gameBase)
         SettingsRepo.current.let { c ->
             com.seedlessds.app.AppLog.i(TAG, "game: $displayName uri=$romUri path=$romPath")
-            com.seedlessds.app.AppLog.i(TAG, "settings: scale=${SettingsRepo.scaleRequested()} preset=${c.dualScreenPreset} sameSize=${c.dsSameSize} extType=${c.extDisplayType} extScreen=${c.extDisplayScreen} layout=${c.screenLayout} rotation=${c.rotationMode} saves=${runCatching { SaveLocation.folderLabel(this) }.getOrDefault("?")}")
+            com.seedlessds.app.AppLog.i(TAG, "settings: scale=${SettingsRepo.scaleRequested()} preset=${c.dualScreenPreset} sameSize=${c.dsSameSize} extType=${c.extDisplayType} extScreen=${c.extDisplayScreen} layout=${c.screenLayout} rotation=${c.rotationMode} gpu3d=${c.gpu3d} catchUp=${c.catchUp} mt3d=${c.threaded3D} lowLatency=${c.lowLatency} rgb16=${c.gl16bit} dynRes=${c.dynamicRes} batterySaver=${(getSystemService(POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode} saves=${runCatching { SaveLocation.folderLabel(this) }.getOrDefault("?")}")
         }
 
         if (SettingsRepo.scaleNeedsRestart()) {
@@ -471,6 +473,7 @@ open class EmulatorActivity : ComponentActivity() {
                     else SeedlessCore.loadRom(romKey, loadSlot, cfg.pack(), 0, false, clock, raGeneration)
                 val memoryLimited = !firmwareBoot && SeedlessCore.takeArchiveMemoryLimit()
                 com.seedlessds.app.AppLog.i(TAG, "startGame returned ok=$ok")
+                com.seedlessds.app.ProfileDump.save(this)
                 if (!ok) runOnUiThread { showLoadError(memoryLimited) }
             } catch (e: Throwable) { com.seedlessds.app.AppLog.e(TAG, "startGame failed", e); runOnUiThread { showLoadError() } }
             finally {
@@ -647,6 +650,7 @@ open class EmulatorActivity : ComponentActivity() {
         com.seedlessds.app.AppLog.i(TAG, "onPause")
         if (microphone.pending && MultiplayerSession.active) return
         pauseEmulation()
+        com.seedlessds.app.ProfileDump.save(this)
     }
 
     override fun onStart() {
