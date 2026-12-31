@@ -235,7 +235,7 @@ open class EmulatorActivity : ComponentActivity() {
         SettingsRepo.activateFor(this, gameBase)
         SettingsRepo.current.let { c ->
             com.seedlessds.app.AppLog.i(TAG, "game: $displayName uri=$romUri path=$romPath")
-            com.seedlessds.app.AppLog.i(TAG, "settings: scale=${SettingsRepo.scaleRequested()} preset=${c.dualScreenPreset} sameSize=${c.dsSameSize} extType=${c.extDisplayType} extScreen=${c.extDisplayScreen} layout=${c.screenLayout} rotation=${c.rotationMode} gpu3d=${c.gpu3d} catchUp=${c.catchUp} mt3d=${c.threaded3D} lowLatency=${c.lowLatency} rgb16=${c.gl16bit} dynRes=${c.dynamicRes} batterySaver=${(getSystemService(POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode} saves=${runCatching { SaveLocation.folderLabel(this) }.getOrDefault("?")}")
+            com.seedlessds.app.AppLog.i(TAG, "settings: scale=${SettingsRepo.scaleRequested()} preset=${c.dualScreenPreset} sameSize=${c.dsSameSize} filter=${c.filter} ownSettings=${SettingsRepo.hasPerGame(this, gameBase)} extType=${c.extDisplayType} extScreen=${c.extDisplayScreen} layout=${c.screenLayout} rotation=${c.rotationMode} gpu3d=${c.gpu3d} catchUp=${c.catchUp} mt3d=${c.threaded3D} lowLatency=${c.lowLatency} rgb16=${c.gl16bit} dynRes=${c.dynamicRes} batterySaver=${(getSystemService(POWER_SERVICE) as android.os.PowerManager).isPowerSaveMode} saves=${runCatching { SaveLocation.folderLabel(this) }.getOrDefault("?")}")
         }
 
         if (SettingsRepo.scaleNeedsRestart()) {

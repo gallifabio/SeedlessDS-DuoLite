@@ -24,6 +24,10 @@ internal data class EditorLcdFrame(val top: android.graphics.Bitmap, val bottom:
 
 internal data class SurfaceOverlayFrame(val bitmap: android.graphics.Bitmap, val left: Int, val top: Int)
 
+/* The drawing threads of the core run at the priority of the emulator (-8) and fill every core. The short work
+ * that hands a finished picture to a screen has to come before them. */
+internal const val SCREEN_THREAD_PRIORITY = -14
+
 class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context) {
 
     private val renderer = DsRenderer()
@@ -286,6 +290,7 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
         }
 
         override fun run() {
+            android.os.Process.setThreadPriority(SCREEN_THREAD_PRIORITY)
             try { renderLoop() } finally { try { renderer.shutdown() } finally { teardown() } }
         }
 
@@ -1129,6 +1134,7 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
                         runCatching { SeedlessCore.perfRecent() }.getOrDefault("unavailable")))
             }
             probePrev = tEnd
+            PowerLog.frame(context)
             if (pacingFlips0 < 0) pacingFlips0 = runCatching { SeedlessCore.presentFlips() }.getOrDefault(0)
             if (++probeN >= 600) {
                 val flips = runCatching { SeedlessCore.presentFlips() }.getOrDefault(0)
@@ -1146,6 +1152,8 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
                 com.seedlessds.app.AppLog.i("perf", runCatching { SeedlessCore.perfText() }.getOrDefault("unavailable") +
                     if (android.os.Build.VERSION.SDK_INT >= 29) " heat=" + runCatching {
                         (context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).currentThermalStatus }.getOrDefault(-1) else "")
+                com.seedlessds.app.AppLog.i("measure", runCatching { SeedlessCore.measureText() }.getOrDefault("unavailable"))
+                PowerLog.next()
                 probeN = 0; probeWait = 0; probeDraw = 0; probeSwap = 0
                 pacing1 = 0; pacing2 = 0; pacing3 = 0; pacingMax = 0L; pacingFlips0 = flips; pacingHitches = 0
             }

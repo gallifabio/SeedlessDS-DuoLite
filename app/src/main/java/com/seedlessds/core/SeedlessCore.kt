@@ -153,6 +153,7 @@ object SeedlessCore {
     @JvmStatic external fun setCatchUp(enabled: Boolean)
     @JvmStatic external fun perfText(): String
     @JvmStatic external fun perfRecent(): String
+    @JvmStatic external fun measureText(): String
     @JvmStatic external fun writeProfile(path: String): Boolean
     @JvmStatic external fun logRomEvent(event: String, name: String)
 }

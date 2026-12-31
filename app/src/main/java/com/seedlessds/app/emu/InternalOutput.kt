@@ -138,6 +138,7 @@ internal class InternalOutput private constructor(
     }
 
     private fun run() {
+        android.os.Process.setThreadPriority(SCREEN_THREAD_PRIORITY)
         var blitter: DirectBlit? = null
         var overlayRenderer: SurfaceOverlayRenderer? = null
         var current = false

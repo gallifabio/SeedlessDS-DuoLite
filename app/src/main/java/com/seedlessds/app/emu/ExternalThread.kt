@@ -134,6 +134,7 @@ internal class ExternalThread(
     }
 
     override fun run() {
+        android.os.Process.setThreadPriority(SCREEN_THREAD_PRIORITY)
         val out = arrayOfNulls<EGLConfig>(1); val num = IntArray(1)
         if (!EGL14.eglChooseConfig(dpy, intArrayOf(EGL14.EGL_RED_SIZE, 5, EGL14.EGL_GREEN_SIZE, 6, EGL14.EGL_BLUE_SIZE, 5,
                 EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_NONE), 0, out, 0, 1, num, 0) || num[0] == 0) {

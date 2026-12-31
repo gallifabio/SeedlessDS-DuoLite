@@ -161,6 +161,7 @@ internal class ExternalOutput private constructor(
         snap.generation == geometry.generation && snap.width == geometry.width && snap.height == geometry.height
 
     private fun run() {
+        android.os.Process.setThreadPriority(SCREEN_THREAD_PRIORITY)
         var context: EGLContext? = null
         var window: EGLSurface? = null
         var blitter: DirectBlit? = null

@@ -13,6 +13,8 @@ void recon_set_scale(unsigned n, int native_scale);
 void recon_gl3d_enable(int on);
 int recon_perf_text(char *out, unsigned size);
 int recon_perf_recent(char *out, unsigned size);
+int measure_text(char *out, unsigned size);
+int measure_threads(char *out, unsigned size);
 void recon_set_catch_up(int on);
 int recon_profile_write(const char *path);
 unsigned recon_page_scale(void);
@@ -115,6 +117,18 @@ Java_com_seedlessds_core_SeedlessCore_perfText(JNIEnv *env, jclass c) {
     (void)c;
     char text[768];
     recon_perf_text(text, sizeof text);
+    return (*env)->NewStringUTF(env, text);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_seedlessds_core_SeedlessCore_measureText(JNIEnv *env, jclass c) {
+    (void)c;
+    char text[2048] = "";
+    int used = measure_text(text, 1024);
+    if (used > 0 && used < 1024) {
+        used += snprintf(text + used, sizeof text - (size_t)used, " | threads: ");
+        measure_threads(text + used, (unsigned)(sizeof text - (size_t)used));
+    }
     return (*env)->NewStringUTF(env, text);
 }
 
