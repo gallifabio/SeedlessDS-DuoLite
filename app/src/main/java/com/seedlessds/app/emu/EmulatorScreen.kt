@@ -319,10 +319,15 @@ internal fun EmulatorScreen(
     val mapped = remember(hideMapped, padRevision, overlay) { if (hideMapped) KeyMap.mapped() else KeyMap.Mapped() }
     fun toggleControls() { manualControls = !hideControls }
 
+    fun applyGlobal(next: DsSettings) {
+        settings = next
+        onApplySettings(next)
+        perGame = SettingsRepo.current
+    }
     fun applyDisplayPersist(mut: (DsSettings) -> DsSettings) {
         val next = mut(SettingsRepo.current)
         if (SettingsRepo.hasPerGame(ctx, gameTitle)) { perGame = next; onApplyPerGame(next) }
-        else { settings = next; onApplySettings(next) }
+        else applyGlobal(next)
     }
     suspend fun reloadLayout() {
         val nextProfile = profiles.selection(gameTitle, dualOutput, foldInterior)
@@ -339,8 +344,7 @@ internal fun EmulatorScreen(
                     perGame = next
                     onApplyPerGame(next)
                 } else {
-                    settings = next
-                    onApplySettings(next)
+                    applyGlobal(next)
                 }
             }
         }
@@ -606,7 +610,7 @@ internal fun EmulatorScreen(
             Overlay.SETTINGS -> Surface(Modifier.fillMaxSize()) {
                 SettingsScreen(
                     initial = settings,
-                    onSave = { settings = it; onApplySettings(it) },
+                    onSave = { applyGlobal(it) },
                     onOpenKeyMapper = { overlay = Overlay.KEYMAP },
                     onOpenMappingInfo = { overlay = Overlay.MAPPING_INFO },
                     onEnableMicrophone = onEnableMicrophone,
@@ -629,7 +633,7 @@ internal fun EmulatorScreen(
                     gameRunning = true,
                     onLayoutChanged = ::reloadLayout,
                     subtitle = uiContext.getString(R.string.common_only_for, gameTitle, if (SettingsRepo.hasPerGame(ctx, gameTitle)) uiContext.getString(R.string.common_active_2) else uiContext.getString(R.string.menu_global)),
-                    onReset = { onClearPerGame() },
+                    onReset = { onClearPerGame(); perGame = SettingsRepo.current },
                 )
             }
             Overlay.KEYMAP -> Surface(Modifier.fillMaxSize()) {

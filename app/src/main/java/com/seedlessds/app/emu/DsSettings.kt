@@ -659,6 +659,16 @@ object SettingsRepo {
         writeScale(ctx, current)
     }
 
+    /** Saves the global settings while [gameKey] is running: what the game does not override follows the new values. */
+    fun saveGlobalInGame(ctx: Context, gameKey: String, s: DsSettings) {
+        val own = hasPerGame(ctx, gameKey)
+        saveGlobal(ctx, s, own)
+        if (own && com.seedlessds.app.control.RuntimeControl.settings == null) {
+            current = perGame(ctx, gameKey)
+            writeScale(ctx, current)
+        }
+    }
+
     fun save(ctx: Context, s: DsSettings) = saveGlobal(ctx, s, false)
 
     fun flush(ctx: Context) { configPrefs(ctx).edit().commit() }

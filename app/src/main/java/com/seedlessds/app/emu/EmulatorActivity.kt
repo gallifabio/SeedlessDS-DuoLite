@@ -359,7 +359,7 @@ open class EmulatorActivity : ComponentActivity() {
                     },
                     onExit = { finish() },
                     onApplySettings = { s ->
-                        SettingsRepo.saveGlobal(this, s, SettingsRepo.hasPerGame(this, gameBase))
+                        SettingsRepo.saveGlobalInGame(this, gameBase, s)
                         SettingsRepo.applyToCore(); glView.applyDisplaySettings(); refreshExternalMode(); extDisplay?.applyDisplaySettings()
                         applyOrientation(); startCpuLoad(); startRumblePoll()
                     },
