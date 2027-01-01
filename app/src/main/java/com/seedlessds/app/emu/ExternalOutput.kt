@@ -19,7 +19,9 @@ internal class ExternalOutput private constructor(
     private val filterSurface: EGLSurface,
     private val onSwap: () -> Unit,
 ) {
-    private data class Frame(val texture: Int, val token: Long, val hasTexture: Boolean, val ready: EGLSync?)
+    private class Frame(val texture: Int, val token: Long, val hasTexture: Boolean, val ready: EGLSync?,
+        /* Set when the texture is the game's own picture, to be drawn here and given back. */
+        val rect: FloatArray? = null, val release: ((EGLSync?) -> Unit)? = null)
 
     private val lock = Object()
     private val started = CountDownLatch(1)
@@ -82,6 +84,21 @@ internal class ExternalOutput private constructor(
         } finally {
             source?.let { EGL15.eglDestroySync(display, it) }
             if (!accepted) ready?.let { EGL15.eglDestroySync(display, it) }
+        }
+    }
+
+    /* Hands the game's picture straight to the copy thread, which draws it on the panel's buffer in one go.
+     * Takes [ready] and will call [release] once, unless it throws. */
+    fun submitDirect(texture: Int, rect: FloatArray, token: Long, ready: EGLSync?, release: (EGLSync?) -> Unit) {
+        synchronized(lock) {
+            while (pending != null) {
+                checkRunning()
+                lock.wait()
+            }
+            checkRunning()
+            if (nativeOutput) SeedlessCore.recordOutputReady(token)
+            pending = Frame(texture, token, true, ready, rect, release)
+            lock.notifyAll()
         }
     }
 
@@ -165,6 +182,7 @@ internal class ExternalOutput private constructor(
         var context: EGLContext? = null
         var window: EGLSurface? = null
         var blitter: DirectBlit? = null
+        var directBlitter: DirectBlit? = null
         var current = false
         var timingActive = false
         var surfaceOutput = 0L
@@ -205,6 +223,7 @@ internal class ExternalOutput private constructor(
             }
             val activeWindow = checkNotNull(window)
             val target = DirectBlit().also { blitter = it }
+            val directTarget = DirectBlit(precise = true).also { directBlitter = it }
             nativeOutput = surfaceOutput != 0L
             started.countDown()
             while (true) {
@@ -217,6 +236,7 @@ internal class ExternalOutput private constructor(
                     next
                 }
                 var ready = frame.ready
+                var release = frame.release
                 var used: EGLSync? = null
                 var token = frame.token
                 var prepareNext = false
@@ -232,11 +252,22 @@ internal class ExternalOutput private constructor(
                         if (surfaceOutput != 0L) SeedlessCore.completeSurfaceOutputFrame(surfaceOutput, complete, frame.hasTexture)
                         else SeedlessCore.completeOutputFrame(complete, frame.hasTexture)
                         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, surfaceFramebuffer)
-                        target.draw(frame.texture, floatArrayOf(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat()), geometry.height, flipY = true)
+                        if (frame.rect != null) {
+                            GLES20.glViewport(0, 0, geometry.width, geometry.height)
+                            GLES20.glClearColor(0f, 0f, 0f, 1f)
+                            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+                            directTarget.draw(frame.texture, frame.rect, geometry.height, flipY = true)
+                        } else target.draw(frame.texture, floatArrayOf(0f, 0f, geometry.width.toFloat(), geometry.height.toFloat()), geometry.height, flipY = true)
                         used = newFence()
                         if (used == null) GLES20.glFinish()
                         if (surfaceOutput == 0L && frame.hasTexture) SeedlessCore.recordOutputBufferAge()
                         GLES20.glFlush()
+                        release?.let {
+                            release = null
+                            val fence = used
+                            used = null
+                            it(fence)
+                        }
                         val old = synchronized(lock) {
                             val previous = consumed.remove(frame.texture)
                             used?.let { consumed[frame.texture] = it }
@@ -275,6 +306,7 @@ internal class ExternalOutput private constructor(
                 } finally {
                     ready?.let { EGL15.eglDestroySync(display, it) }
                     used?.let { EGL15.eglDestroySync(display, it) }
+                    release?.invoke(null)
                     if (token != 0L) SeedlessCore.completeOutputFrame(token, false)
                     synchronized(lock) { busyTexture = 0; lock.notifyAll() }
                 }
@@ -289,6 +321,7 @@ internal class ExternalOutput private constructor(
                     GLES20.glFinish()
                     if (surfaceOutput != 0L) SeedlessCore.closeSurfaceOutput(surfaceOutput)
                     blitter?.release()
+                    directBlitter?.release()
                 }
             } finally {
                 if (timingActive && surfaceOutput == 0L) SeedlessCore.releaseOutputTiming()
@@ -299,6 +332,7 @@ internal class ExternalOutput private constructor(
                     pending.also { pending = null; busyTexture = 0; lock.notifyAll() }
                 }
                 abandoned?.ready?.let { EGL15.eglDestroySync(display, it) }
+                abandoned?.release?.invoke(null)
                 abandoned?.let { SeedlessCore.completeOutputFrame(it.token, false) }
             }
         }

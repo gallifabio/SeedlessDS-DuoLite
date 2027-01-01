@@ -133,6 +133,7 @@ object SeedlessCore {
                                      vertexBottom: Int, vertexIntermediate: Int,
                                      topWidth: Int, topHeight: Int, bottomWidth: Int,
                                      bottomHeight: Int, flag: Boolean): Long
+    @JvmStatic external fun fxUpload(textureTop: Int, textureBottom: Int): Long
     @JvmStatic external fun extfxLoad(recipePath: String, vboVertexOffset: Int,
                                       vboTexcoordOffset: Int): Int
     @JvmStatic external fun extfxSetup(sourceWidth: Int, sourceHeight: Int, x: Int, y: Int,

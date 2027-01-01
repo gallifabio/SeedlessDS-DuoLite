@@ -58,6 +58,16 @@ Java_com_seedlessds_core_SeedlessCore_fxRender(JNIEnv *env, jclass cls, jint tex
     return (jlong)nds_fx_frame_token(seedless_core());
 }
 
+JNIEXPORT jlong JNICALL
+Java_com_seedlessds_core_SeedlessCore_fxUpload(JNIEnv *env, jclass cls, jint textureTop,
+                                               jint textureBottom)
+{
+    (void)env;
+    (void)cls;
+    nds_fx_upload(seedless_core(), (uint32_t)textureTop, (uint32_t)textureBottom);
+    return (jlong)nds_fx_frame_token(seedless_core());
+}
+
 JNIEXPORT jint JNICALL
 Java_com_seedlessds_core_SeedlessCore_extfxLoad(JNIEnv *env, jclass cls,
                                                 jstring recipePath, jint vboVertexOffset,

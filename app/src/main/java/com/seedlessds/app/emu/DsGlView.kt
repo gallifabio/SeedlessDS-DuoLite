@@ -573,7 +573,8 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
                     }
                     return android.graphics.Bitmap.createBitmap(pixels, 256, 192, android.graphics.Bitmap.Config.ARGB_8888)
                 }
-                return EditorLcdFrame(copy(topTex) ?: return null, copy(bottomTex) ?: return null)
+                return EditorLcdFrame(copy(if (uploadedTop != 0) uploadedTop else topTex) ?: return null,
+                    copy(if (uploadedBottom != 0) uploadedBottom else bottomTex) ?: return null)
             } finally {
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, old[0])
                 GLES20.glDeleteFramebuffers(1, target, 0)
@@ -599,6 +600,7 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
         fun changed(width: Int, height: Int) {
             viewW = width
             viewH = height
+            lastScreenTexture = 0
             GLES20.glViewport(0, 0, width, height)
             GLES20.glClearColor(0f, 0f, 0f, 1f)
 
@@ -870,6 +872,7 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
             if (key == displayKey) return
             displayKey = key
             if (cfg.hires3D != texHires || cfg.gl16bit != tex16) {
+                leaveSources()
                 acquireExternalTextures(false)
                 if (topTex2 != 0) acquireExternalTextures(false, topTex2, bottomTex2)
                 createScreenTexture(topTex); createScreenTexture(bottomTex)
@@ -898,6 +901,9 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
         private var ringFbo = IntArray(0); private var ringTex = IntArray(0)
         private val ringBlitter = DirectBlit()
         private var lastScreenTexture = 0
+        private var lastScreenRect: FloatArray? = null
+        private var sources: SourceRing? = null
+        private var uploadedTop = 0; private var uploadedBottom = 0
         private var internalOutput: InternalOutput? = null
         private var internalOutputUnavailable = false
 
@@ -918,19 +924,86 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
         }
 
         private fun ringForget() {
-            lastScreenTexture = 0
+            lastScreenTexture = 0; lastScreenRect = null
+            sources = null
+            uploadedTop = 0; uploadedBottom = 0
             ringN = 0; ringW = 0; ringH = 0; ringFull = 0
             ringFbo = IntArray(0); ringTex = IntArray(0)
             ringBlitter.forget()
         }
 
 
+        private fun sourceFormat(): Any = srcDims() to SettingsRepo.current.gl16bit
+
+        /* The rectangle of the one game screen shown here, when a single draw on the panel gives the same picture. */
+        private fun directRect(): FloatArray? {
+            if (internalOutput == null || direct != null || activeLayers != null || texPages != 0 || topTex2 != 0) return null
+            if (!plainFilter(SettingsRepo.current.displayFilter)) return null
+            val top = topScreenRect; val bottom = bottomScreenRect
+            val r = if (bottom[2] == 0f) top else if (top[2] == 0f) bottom else return null
+            return r.takeIf { fitsPixels(it, viewW, viewH) }
+        }
+
+        /* Picks the textures for the next picture. Must come before anything that waits for them. */
+        private fun selectSources(n: Int, rect: FloatArray?): Boolean {
+            val current = sources
+            if (rect == null) { leaveSources(); return false }
+            if (current?.delay != n) {
+                leaveSources()
+                internalOutput?.drain()
+                releaseRing()
+                lastScreenTexture = 0; lastScreenRect = null
+                val first = SourceRing.Pair(topTex, bottomTex).also { it.format = sourceFormat() }
+                com.seedlessds.app.AppLog.i("reconDS", "MAIN direct=true delay $n picture ${rect.joinToString("x") { it.toInt().toString() }}")
+                sources = SourceRing(n, first) {
+                    val ids = IntArray(2); GLES20.glGenTextures(2, ids, 0)
+                    SourceRing.Pair(ids[0], ids[1])
+                }
+            }
+            val pair = sources!!.at(frame)
+            topTex = pair.top; bottomTex = pair.bottom
+            internalOutput?.acquire(topTex)
+            internalOutput?.acquire(bottomTex)
+            return true
+        }
+
+        private fun formatSources() {
+            val pair = sources?.at(frame) ?: return
+            val format = sourceFormat()
+            if (pair.format == format) return
+            createScreenTexture(topTex); createScreenTexture(bottomTex)
+            pair.format = format
+        }
+
+        private fun leaveSources() {
+            val ring = sources ?: return
+            sources = null
+            com.seedlessds.app.AppLog.i("reconDS", "MAIN direct=false")
+            lastScreenTexture = 0; lastScreenRect = null
+            internalOutput?.drain()
+            if (uploadedTop != 0) { topTex = uploadedTop; bottomTex = uploadedBottom }
+            for (pair in ring.pairs) {
+                acquireExternalTextures(false, pair.top, pair.bottom)
+                if (pair.top != topTex) GLES20.glDeleteTextures(2, intArrayOf(pair.top, pair.bottom), 0)
+            }
+            uploadedTop = 0; uploadedBottom = 0
+            if (ring.pairs.first { it.top == topTex }.format != sourceFormat()) {
+                createScreenTexture(topTex); createScreenTexture(bottomTex)
+            }
+        }
+
+        private fun releaseRing() {
+            if (ringFbo.isNotEmpty()) { GLES20.glDeleteFramebuffers(ringFbo.size, ringFbo, 0); GLES20.glDeleteTextures(ringTex.size, ringTex, 0) }
+            ringFbo = IntArray(0); ringTex = IntArray(0)
+            ringN = 0; ringW = 0; ringH = 0; ringFull = 0
+        }
+
         private fun ringSlot(n: Int, k: Long): Int {
             val size = n + if (internalOutput != null) 2 else 1
             if (ringN != size || ringW != viewW || ringH != viewH) {
                 internalOutput?.drain()
-                lastScreenTexture = 0
-                if (ringFbo.isNotEmpty()) { GLES20.glDeleteFramebuffers(ringFbo.size, ringFbo, 0); GLES20.glDeleteTextures(ringTex.size, ringTex, 0) }
+                lastScreenTexture = 0; lastScreenRect = null
+                releaseRing()
                 ringN = size; ringW = viewW; ringH = viewH; ringFull = 0
                 ringFbo = IntArray(ringN); ringTex = IntArray(ringN)
                 GLES20.glGenFramebuffers(ringN, ringFbo, 0); GLES20.glGenTextures(ringN, ringTex, 0)
@@ -958,7 +1031,7 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
         private fun ringBlit(n: Int, k: Long) {
             val texture = ringRead(n, k)
             ringBlitter.draw(texture, floatArrayOf(0f, 0f, viewW.toFloat(), viewH.toFloat()), viewH, flipY = false)
-            if (lowLatency) lastScreenTexture = texture
+            if (lowLatency) { lastScreenTexture = texture; lastScreenRect = null }
         }
 
         fun ringDelay(): Int = if (externalThread != null) SettingsRepo.current.extDisplayDelay.coerceIn(0, 2) else 0
@@ -1004,11 +1077,12 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
         }
 
         private fun redrawPerformanceOverlay(): RenderUpdate {
-            if (lastScreenTexture == 0 || ringW != viewW || ringH != viewH) return RenderUpdate.NONE
+            if (lastScreenTexture == 0 || lastScreenRect == null && (ringW != viewW || ringH != viewH)) return RenderUpdate.NONE
             internalOutput?.let {
-                it.submit(lastScreenTexture, viewW, viewH, if (overlaySupported) performanceOverlay else null, false)
+                it.submit(lastScreenTexture, viewW, viewH, if (overlaySupported) performanceOverlay else null, false, lastScreenRect)
                 return RenderUpdate.QUEUED
             }
+            if (lastScreenRect != null) return RenderUpdate.NONE
             com.seedlessds.app.SeedlessBridge.fboDest(0)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             GLES20.glViewport(0, 0, viewW, viewH)
@@ -1037,6 +1111,8 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
             setInternalOutput(outputPacing && delayC > 0 && viewW > 0 && viewH > 0 && i7 == 0)
             internalOutput?.takeSwapTime()?.let { probeSwap(it.swap, it.after) }
             setOverlaySupported(waitFirst && overlayRgb8 && delayC > 0)
+            val mainRect = directRect()
+            val drawsSources = selectSources(delayC, mainRect)
             val acquireBeforeWait = outputPacing && topTex2 == 0
             var tWait = 0L
             var tUpload = 0L
@@ -1049,14 +1125,14 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
                 tUpload = android.os.SystemClock.elapsedRealtimeNanos()
             }
             var fboRet = 0
-            if (delayC > 0 && viewW != 0 && viewH != 0) {
+            if (delayC > 0 && viewW != 0 && viewH != 0 && !drawsSources) {
                 fboRet = ringSlot(delayC, frame)
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fboRet)
                 GLES20.glViewport(0, 0, viewW, viewH)
                 com.seedlessds.app.SeedlessBridge.fboDest(fboRet)
             }
             if (fboRet == 0) GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+            if (!drawsSources) GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
             if (i7 != 0) { if (fboRet != 0) { com.seedlessds.app.SeedlessBridge.fboDest(0); GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0) }; return RenderUpdate.UI_ONLY }
             if (!waitFirst) {
                 if (acquireBeforeWait) acquireExternalTextures(true)
@@ -1068,6 +1144,7 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
             GLES20.glDisable(GLES20.GL_BLEND)
             if (!acquireBeforeWait) acquireExternalTextures(false)
             followPageScale()
+            formatSources()
             if (texPages != 0) {
                 val page = com.seedlessds.app.SeedlessBridge.pageList()
                 if (page >= 0) { if (pageScaleShown == 0 || pageScaleShown == SettingsRepo.coreScale) copyPage(page) else uploadPage(page, pageScaleShown) }
@@ -1075,7 +1152,9 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
             val layers = activeLayers
             val placement = direct
             if (layers != null && placement == null) layerOutput.bind()
-            val outputToken = SeedlessCore.fxRender(topTex, bottomTex, 0, 6, 18, topPxW, topPxH, botPxW, botPxH, false)
+            val outputToken = if (drawsSources) SeedlessCore.fxUpload(topTex, bottomTex)
+                else SeedlessCore.fxRender(topTex, bottomTex, 0, 6, 18, topPxW, topPxH, botPxW, botPxH, false)
+            uploadedTop = topTex; uploadedBottom = bottomTex
             if (placement != null) {
                 val (sw, sh) = srcDims()
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -1094,8 +1173,14 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
                     top = topTex, bottom = bottomTex, sw = sw, sh = sh)
             }
             val ringFrame = frame
-            val publishBeforeWindow = outputPacing && fboRet != 0
+            val publishBeforeWindow = outputPacing && (fboRet != 0 || drawsSources)
             if (publishBeforeWindow) publishExternal(outputToken)
+            if (drawsSources) {
+                val pair = sources!!.shown(ringFrame)
+                lastScreenTexture = if (mainRect === bottomScreenRect) pair.bottom else pair.top
+                lastScreenRect = mainRect
+                internalOutput!!.submit(lastScreenTexture, viewW, viewH, if (overlaySupported) performanceOverlay else null, true, mainRect)
+            }
             if (fboRet != 0) {
                 com.seedlessds.app.SeedlessBridge.fboDest(0)
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -1106,6 +1191,7 @@ class DsGlView(context: Context, val lowLatency: Boolean) : SurfaceView(context)
                     ringBlit(delayC, ringFrame)
                 } else {
                     lastScreenTexture = ringRead(delayC, ringFrame)
+                    lastScreenRect = null
                     output.submit(lastScreenTexture, viewW, viewH, if (overlaySupported) performanceOverlay else null, true)
                 }
             }

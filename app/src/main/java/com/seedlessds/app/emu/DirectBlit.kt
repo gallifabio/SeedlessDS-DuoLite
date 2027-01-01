@@ -8,7 +8,7 @@ import java.nio.ByteOrder
 
 
 
-internal class DirectBlit(private val premultipliedAlpha: Boolean = false) {
+internal class DirectBlit(private val premultipliedAlpha: Boolean = false, private val precise: Boolean = false) {
     private var prog = 0
     private var uTex = 0
     private var vbo = 0
@@ -96,7 +96,9 @@ internal class DirectBlit(private val premultipliedAlpha: Boolean = false) {
             "attribute vec2 aPos; attribute vec2 aTex; varying vec2 vTex;" +
                 "void main(){ vTex = aTex; gl_Position = vec4(aPos, 0.0, 1.0); }")
         val fs = compile(GLES20.GL_FRAGMENT_SHADER,
-            "precision mediump float; varying vec2 vTex; uniform sampler2D uTex;" +
+            /* Enlarging with the nearest pixel needs exact coordinates, or the edges between pixels move. */
+            (if (precise) "#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif\n"
+                else "precision mediump float; ") + "varying vec2 vTex; uniform sampler2D uTex;" +
                 if (premultipliedAlpha) "void main(){ gl_FragColor = texture2D(uTex, vTex); }"
                 else "void main(){ gl_FragColor = vec4(texture2D(uTex, vTex).rgb, 1.0); }")
         val p = GLES20.glCreateProgram()

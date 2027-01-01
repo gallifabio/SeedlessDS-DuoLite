@@ -25,6 +25,7 @@ internal class InternalOutput private constructor(
         val overlay: SurfaceOverlayFrame?,
         val ready: EGLSync?,
         val emulated: Boolean,
+        val rect: FloatArray?,
     )
 
     data class SwapTime(val swap: Long, val after: Long)
@@ -53,7 +54,8 @@ internal class InternalOutput private constructor(
         waitFence(fence, false)
     }
 
-    fun submit(texture: Int, width: Int, height: Int, overlay: SurfaceOverlayFrame?, emulated: Boolean) {
+    /* With [rect] the texture is the game's own picture, to be enlarged there; otherwise it already fills the window. */
+    fun submit(texture: Int, width: Int, height: Int, overlay: SurfaceOverlayFrame?, emulated: Boolean, rect: FloatArray? = null) {
         val ready = createFence()
         var accepted = false
         try {
@@ -63,7 +65,7 @@ internal class InternalOutput private constructor(
                     lock.wait()
                 }
                 checkRunning()
-                pending = Frame(texture, width, height, overlay, ready, emulated)
+                pending = Frame(texture, width, height, overlay, ready, emulated, rect)
                 accepted = true
                 lock.notifyAll()
             }
@@ -140,12 +142,14 @@ internal class InternalOutput private constructor(
     private fun run() {
         android.os.Process.setThreadPriority(SCREEN_THREAD_PRIORITY)
         var blitter: DirectBlit? = null
+        var directBlitter: DirectBlit? = null
         var overlayRenderer: SurfaceOverlayRenderer? = null
         var current = false
         try {
             check(EGL14.eglMakeCurrent(display, window, window, copyContext)) { "Internal output context failed" }
             current = true
             val copyBlitter = DirectBlit().also { blitter = it }
+            val directTarget = DirectBlit(precise = true).also { directBlitter = it }
             val copyOverlay = SurfaceOverlayRenderer().also { overlayRenderer = it }
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             started.countDown()
@@ -163,7 +167,8 @@ internal class InternalOutput private constructor(
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
                 GLES20.glViewport(0, 0, frame.width, frame.height)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
-                copyBlitter.draw(frame.texture, floatArrayOf(0f, 0f, frame.width.toFloat(), frame.height.toFloat()), frame.height, flipY = false)
+                if (frame.rect != null) directTarget.draw(frame.texture, frame.rect, frame.height, flipY = true)
+                else copyBlitter.draw(frame.texture, floatArrayOf(0f, 0f, frame.width.toFloat(), frame.height.toFloat()), frame.height, flipY = false)
                 frame.overlay?.let { copyOverlay.draw(it, frame.height) }
                 val fence = createFence()
                 val previous = synchronized(lock) {
@@ -192,6 +197,7 @@ internal class InternalOutput private constructor(
                 GLES20.glFinish()
                 overlayRenderer?.release()
                 blitter?.release()
+                directBlitter?.release()
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             }
             EGL14.eglDestroyContext(display, copyContext)

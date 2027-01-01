@@ -36,11 +36,14 @@ internal class ExternalThread(
     private var outputTimingActive = false
     private var fence: EGLSync? = null
     private var topTex = 0; private var bottomTex = 0; private var srcW = 256; private var srcH = 192
-    private var quit = false
-    @Volatile var externalFence: EGLSync? = null
-        private set
+    @Volatile private var quit = false
+    /* The game's pictures come in pairs, told apart by the top screen's texture. */
+    private val consumedFences = HashMap<Int, EGLSync>()
+    private val busy = HashSet<Int>()
+    private var activeTop = 0
+    private var handedOver = false
+    private var direct = false
     private var lastDrawn = -1L
-    private var busyTop = 0; private var busyBottom = 0
     var drawn = 0; var skipped = 0; var repeated = 0
     private var extPrev = 0L; private var ext1 = 0; private var ext2 = 0; private var ext3 = 0; private var extMax = 0L
 
@@ -129,8 +132,12 @@ internal class ExternalThread(
         join()
         fence?.let { EGL15.eglDestroySync(dpy, it) }
         fence = null
-        externalFence?.let { EGL15.eglDestroySync(dpy, it) }
-        externalFence = null
+        forgetFences()
+    }
+
+    private fun forgetFences() = synchronized(lock) {
+        consumedFences.values.forEach { fence -> runCatching { EGL15.eglDestroySync(dpy, fence) } }
+        consumedFences.clear()
     }
 
     override fun run() {
@@ -146,15 +153,18 @@ internal class ExternalThread(
         ctx = c
         while (true) {
             var n: Long; var token: Long; var v: EGLSync?; var top: Int; var bottom: Int; var sw: Int; var sh: Int
+            synchronized(lock) { while (!pending && !quit) runCatching { lock.wait() } }
+            /* Outside the lock: the copy thread needs it to give the last picture back. */
+            if (quit) { release(); return }
             synchronized(lock) {
-                while (!pending && !quit) runCatching { lock.wait() }
-                if (quit) { release(); return }
                 pending = false; n = number; token = outputToken; v = fence; fence = null
                 top = topTex; bottom = bottomTex; sw = srcW; sh = srcH
-                busyTop = top; busyBottom = bottom
+                busy.add(top)
+                activeTop = top
             }
             activeOutputToken = token
             inputReleased = false
+            handedOver = false
             if (token == 0L && outputTimingActive) releaseOutputTiming()
             var prepareNext = false
             try {
@@ -168,7 +178,7 @@ internal class ExternalThread(
             } finally {
                 completeOutput(false)
             }
-            synchronized(lock) { busyTop = 0; busyBottom = 0; lock.notifyAll() }
+            if (!handedOver) synchronized(lock) { busy.remove(top); lock.notifyAll() }
             if (prepareNext) ExternalSurface.withSurface { snap ->
                 if (snap != null) prepareNextSurface(snap)
             }
@@ -179,10 +189,7 @@ internal class ExternalThread(
         val output = queuedOutput ?: return
         queuedOutput = null
         try { output.close() } finally {
-            synchronized(lock) {
-                externalFence?.let { runCatching { EGL15.eglDestroySync(dpy, it) } }
-                externalFence = null
-            }
+            forgetFences()
             chainReady = false
         }
     }
@@ -208,10 +215,24 @@ internal class ExternalThread(
         val output = queuedOutput!!
         var ready = v
         try {
+            val r = ExternalLayout.rect(geometry.width, geometry.height)
+            val shown = if (DualScreenPresets.externalScreen(SettingsRepo.current) == 1) bottom else top
+            val once = shown != 0 && drawsDirectly(geometry, r)
+            if (once != direct) {
+                direct = once
+                com.seedlessds.app.AppLog.i("reconDS", "EXTERNAL-THREAD direct=$once picture ${r.joinToString("x") { it.toInt().toString() }}")
+            }
+            if (once) {
+                output.submitDirect(shown, r, activeOutputToken, v) { releasePair(top, it) }
+                handedOver = true
+                ready = null
+                activeOutputToken = 0L
+                lastDrawn = n
+                return true
+            }
             output.acquire()
             ready = null
             check(v == null || waitForTextureFence(dpy, v)) { "External source fence wait failed" }
-            val r = ExternalLayout.rect(geometry.width, geometry.height)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, output.framebuffer)
             com.seedlessds.app.SeedlessBridge.fboDest(output.framebuffer)
             GLES20.glViewport(0, 0, geometry.width, geometry.height)
@@ -241,11 +262,22 @@ internal class ExternalThread(
         return true
     }
 
-    private fun releaseInput(consumed: EGLSync?) = synchronized(lock) {
-        externalFence?.let { runCatching { EGL15.eglDestroySync(dpy, it) } }
-        externalFence = consumed
-        busyTop = 0; busyBottom = 0
+    private fun drawsDirectly(geometry: ExternalSurface.Geometry, r: FloatArray): Boolean {
+        if (!plainFilter(SettingsRepo.current.displayFilter)) return false
+        val panel = ExternalLayout.profile?.takeIf { it.matches(geometry.width, geometry.height) }
+        if (panel != null && !(panel.simple && ExternalLayout.background == null)) return false
+        return fitsPixels(r, geometry.width, geometry.height)
+    }
+
+    private fun releaseInput(consumed: EGLSync?) {
+        releasePair(activeTop, consumed)
         inputReleased = true
+    }
+
+    private fun releasePair(top: Int, consumed: EGLSync?) = synchronized(lock) {
+        val previous = if (consumed != null) consumedFences.put(top, consumed) else consumedFences.remove(top)
+        previous?.let { runCatching { EGL15.eglDestroySync(dpy, it) } }
+        busy.remove(top)
         lock.notifyAll()
     }
 
@@ -503,13 +535,20 @@ internal class ExternalThread(
 
 
     fun acquire(top: Int, bottom: Int): EGLSync? = synchronized(lock) {
-        while (!quit && isAlive && (busyTop == top || busyBottom == bottom
-                || pending && (topTex == top || bottomTex == bottom))) runCatching { lock.wait(20) }
-        val consumed = externalFence
-        externalFence = null
-        consumed
+        while (!quit && isAlive && (top in busy || pending))
+            runCatching { lock.wait(20) }
+        consumedFences.remove(top)
     }
 }
+
+/* The filter that only enlarges, which a single draw can do. */
+internal fun plainFilter(name: String): Boolean = name == "None"
+
+/* True when the picture starts and ends on whole pixels inside the panel: then a viewport of that size
+ * covers the very same pixels as the quad used by the filters. */
+internal fun fitsPixels(r: FloatArray, width: Int, height: Int): Boolean =
+    r.all { it >= 0f && it == it.toInt().toFloat() } && r[2] >= 1f && r[3] >= 1f &&
+        r[0] + r[2] <= width && r[1] + r[3] <= height
 
 internal fun waitForTextureFence(display: EGLDisplay, fence: EGLSync): Boolean = try {
     EGL15.eglWaitSync(display, fence, 0) ||
